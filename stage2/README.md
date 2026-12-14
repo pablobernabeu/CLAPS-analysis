@@ -8,8 +8,8 @@ with the priors in `R/03_define_priors.R` (primary regime). The functions they c
 
 | Order | Script | What it does | Stage 1 report |
 |---|---|---|---|
-| 1 | `01_check_and_exclude.R` | Checks the teams' data, applies the three exclusion criteria to both tasks, keeps 80 participants and 20 raters per variety | Exclusion criteria; Sampling plan |
-| 2 | `02_affectedness.R` | Takes each verb's mean affectedness rating, runs the outcome-neutral check, centres the means and divides them by two SDs | Pre-processing; outcome-neutral check |
+| 1 | `01_check_and_exclude.R` | Checks the teams' data, applies the three exclusion criteria to both tasks, keeps at most 80 participants and 20 raters per team and analyses a variety with at least 60 and 20, combining a variety's two teams | Exclusion criteria; Sampling plan; Analysis plan |
+| 2 | `02_affectedness.R` | Takes each verb's mean affectedness rating, centres the means and divides them by two SDs | Pre-processing |
 | 3 | `03_fit_language_models.R` | Fits each variety's model by the ladder, from the maximal model down, and extracts both interactions per SD of affectedness | Individual-language models |
 | 4 | `04_meta_analysis.R` | Averages each language's varieties and tests H1 and H2 by the Bayesian random-effects meta-analysis and its one-sided Bayes factors against a zero mean | Meta-analytic synthesis |
 | 5 | `05_robustness_single_model.R` | Fits the single model across languages by its ladder | Robustness check |
@@ -31,13 +31,12 @@ Rscript stage2/04_meta_analysis.R        # after every step-3 task has finished
 
 - **Exclusions.** A participant is excluded for a missing rating or trial, for answering
   fewer than 8 of the 10 attention checks with their target, or for giving the same rating
-  on 95% or more of the test trials. Teams replace excluded participants, so a variety is
-  analysed once it has 80 usable participants and 20 usable raters, and at least 60 verbs.
-  If it has more, the first 80 (or 20) in order of data collection are kept, which needs
-  `sessions.csv` (below).
-- **Outcome-neutral check.** A variety whose verbs' mean affectedness ratings have an SD
-  below 0.5 scale points is left out and reported, since its affectedness slope cannot be
-  estimated. The check reads only the ratings.
+  on 95% or more of the test trials. Teams replace excluded participants and aim for 80
+  usable participants and 20 usable raters. A team with more keeps the first 80 (or 20) in
+  order of data collection, which needs `sessions.csv` (below). When data collection
+  closes, a variety is analysed if it has at least 60 usable participants and 20 usable
+  raters, its teams together, and each of its teams used 60 to 72 verbs; otherwise it is
+  left out of the confirmatory analyses.
 - **Convergence.** A fit is accepted only with R-hat below 1.01, bulk and tail effective
   sample sizes of at least 400 on every population-level coefficient, threshold,
   random-effect SD and correlation, no divergent transitions and no saturated tree depth
@@ -46,6 +45,11 @@ Rscript stage2/04_meta_analysis.R        # after every step-3 task has finished
   left out of the meta-analysis and listed in `results/left_out.csv`. A level killed by the
   wall time is resumed at the next level with `--start-level` (or `START_LEVEL=` in the
   `hpc/` scripts).
+- **Teams.** Up to two teams may test one variety. Their acceptability judgments and
+  affectedness ratings are combined and analysed with a single model: each team's
+  participant codes are prefixed with its label, so that they stay distinct, a verb that
+  both teams use is one level of Verb, and its affectedness score is the mean over both
+  teams' raters.
 - **Varieties.** Varieties of one language, as defined by Glottolog in
   `config/stage2_languages.csv`, are analysed separately and averaged into one estimate,
   with the mean of their posterior SDs as its standard error. Each language counts once.
@@ -72,7 +76,8 @@ and one with `ratings` in its name, one row per trial, attention checks included
 
 | Column | Acceptability task | Ratings task |
 |---|---|---|
-| `Variety` | Team label, as in `config/stage2_languages.csv` | Same |
+| `Variety` | Variety, as in `config/stage2_languages.csv` | Same |
+| `Team` | Only where two teams test the variety: the team's own label | Same |
 | `Participant` | Participant code within the variety | Rater code within the variety |
 | `Trial` | Trial number | Same |
 | `Trial_Type` | `test` or `attention` | Same |
@@ -83,7 +88,8 @@ and one with `ratings` in its name, one row per trial, attention checks included
 | `Response` | Rating, 1 to 7; empty if not given | Same |
 
 An optional `sessions.csv` in the same directory, with `Variety`, `Participant` and
-`Session_Order`, gives the order in which participants completed the task. The formr
+`Session_Order` (and `Team` where a variety has two teams), gives the order in which
+participants completed the task. The formr
 exports are converted to this format before step 1; the participant codes must carry no
 Prolific or formr identifiers.
 
@@ -91,17 +97,19 @@ Prolific or formr identifiers.
 
 `outputs/stage2/processed/` holds the analysed trials and the affectedness scores,
 `outputs/stage2/fits/` the selected fits and the diagnostics of every level tried, and
-`outputs/stage2/results/` the tables: the exclusions and samples, the outcome-neutral
-check, the per-variety estimates, the per-language estimates, the two tests
+`outputs/stage2/results/` the tables: the exclusions and samples (per team), the spread
+of the affectedness scores, the per-variety estimates, the per-language estimates, the two tests
 (`meta_analysis.csv`) and the robustness check.
 
 ## Dry run
 
 `stage2/dry_run/simulate_data.R` writes small simulated data sets that exercise every rule
-above: exclusions of each kind, a team that has not finished, a variety that fails the
-outcome-neutral check, a language tested in two varieties and one without a pseudo-passive.
+above: exclusions of each kind, a team above the maximum, one between the minimum and the
+maximum, a variety below the minimum, a variety tested by two teams with overlapping
+participant codes, a language tested in two varieties and one without a pseudo-passive.
 Every script then runs with `--dry-run`, which reads and writes `outputs/stage2_dry_run/`
-and uses smaller samples, 12 verbs and a shorter sampler. Nothing else changes.
+and uses smaller samples (18 to 24 participants and 8 raters), 12 verbs and a shorter
+sampler. Nothing else changes.
 
 ```bash
 Rscript stage2/dry_run/simulate_data.R

@@ -253,7 +253,11 @@ this order, since steps 2 and 4 check themselves against tables written before t
    the same test with every language's standard error widened by the calibration factor
    that step 3 records. Run with `--n-verbs=72,60,48,36,24`, it writes
    `klanguage_registered_verbs.csv`, the same test with every language using each of
-   those numbers of verbs. Adding `--known=none` to any of these runs draws every
+   those numbers of verbs. Run with `--n-participants=80,60`, it writes
+   `klanguage_registered_participants.csv`, the same test with every language testing
+   each of those numbers of participants, the participant part of its standard error
+   scaled by the square root of 80 over the number; combined with `--n-verbs`, it writes
+   `klanguage_registered_verbs_participants.csv`. Adding `--known=none` to any of these runs draws every
    language from the population, none of the measured ones taking part, and appends
    `_none_known` to the table's name. `--mode=point` gives the power at the estimated mean
    and spread, `--mode=null` studies with a mean of zero, `--k=20,25,30` other numbers of
@@ -263,12 +267,16 @@ this order, since steps 2 and 4 check themselves against tables written before t
    `config/stage2_languages.csv` take part. By default the script applies the directional
    Bayes factor of the tables reported until 2 November 2026; `--test=onesided` applies the
    one-sided Bayes factor against a zero mean registered since, and appends `_onesided`.
-   The report quotes seven one-sided tables, all with `--test=onesided --known=none`:
-   `--mode=point --k=20,25,30,35,40 --bf-bands` (the quoted rates),
+   The report reads ten one-sided tables, all with `--test=onesided --known=none`. At 80
+   participants: `--mode=point --k=20,25,30,35,40 --bf-bands` (at the estimated effect),
    `--k=20,25,30,35,40 --bf-bands` (allowing for uncertainty), `--mode=null --k=20,25
-   --bf-bands` (misleading evidence), and `--k=20,25` with `--n-verbs=72,60` or
-   `--se-scale=calibrated`, each with and without `--mode=point`. Including 20 in `--k`
-   keeps the check against the reported cells.
+   --bf-bands` (misleading evidence), and `--k=20,25 --se-scale=calibrated` with and
+   without `--mode=point`. The first three again with `--n-participants=80,60`, whose
+   rows at 60 participants, the protocol's minimum, are the quoted rates; the report
+   stops unless their rows at 80 reproduce the tables at 80. And `--k=20,25
+   --n-verbs=72,60 --n-participants=60`, with and without `--mode=point`, for 60 verbs.
+   The tables with `--n-verbs=72,60` alone, at 80 participants, are kept but no longer
+   quoted. Including 20 in `--k` keeps the check against the reported cells.
 
 All four read the gitignored pilot extracts in `outputs/pilot_models/`, whose checksums
 are in `config/pilot_models_sha256.csv`. The report reads the tables they write.

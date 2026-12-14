@@ -128,13 +128,15 @@ stage2:
       ratings: 10
     attention_min_correct: 8  # Fewer correct answers than this excludes the participant
     straightline_share: 0.95  # The same rating on this share of test trials or more excludes (PI, 19 October 2026)
-  samples:
-    acceptability: 80         # Analysed participants per variety
-    ratings: 20               # Analysed raters per variety
-    min_verbs: 60
+  samples:                    # Minimum per variety, its teams together; maximum per team (PI, 13 December 2026)
+    acceptability:
+      min: 60                 # Fewer when data collection closes: the variety is not analysed
+      max: 80                 # A team with more keeps the first 80 to complete the task
+    ratings:
+      min: 20
+      max: 20
+    min_verbs: 60             # Per team
     max_verbs: 72
-  outcome_neutral:
-    min_affectedness_sd: 0.5  # Minimum SD of the verbs' mean ratings, 7-point scale
   inference:
     bf_threshold: 10                  # One-sided Bayes factor against a zero mean (PI, 2 November 2026)
     tau_prior_halfnormal_scale: 0.5   # Between-language SD

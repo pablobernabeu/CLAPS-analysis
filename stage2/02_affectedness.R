@@ -1,18 +1,17 @@
 #!/usr/bin/env Rscript
 # stage2/02_affectedness.R
 # ---------------------------------------------------------------------------
-# Stage 2, step 2 of 5: the affectedness predictor and the outcome-neutral check.
+# Stage 2, step 2 of 5: the affectedness predictor.
 #
 # For each variety, takes the mean affectedness rating of each verb over the
-# analysed raters and both AGENT versions, checks that the verbs' means have an SD of
-# at least the registered minimum (the outcome-neutral check, which reads only the
-# ratings), and centres the means and divides them by two of their SDs (Gelman,
-# 2008). A variety that fails the check is left out of the confirmatory analyses and
-# reported.
+# analysed raters and both AGENT versions (pooling the raters of a variety's two
+# teams, where it has two), and centres the means and divides them by two of their
+# SDs (Gelman, 2008). It also tabulates the spread of the verbs' mean ratings, for
+# the report; no variety is left out on the strength of it.
 #
 # Writes:
 #   processed/verb_affectedness.csv   per variety and verb: mean rating, scaled score
-#   results/outcome_neutral.csv       per variety: number of verbs, SD, passes
+#   results/affectedness_summary.csv  per variety: number of verbs, mean, SD, range
 #
 # Usage (from design_analysis/):
 #   Rscript stage2/02_affectedness.R [--dry-run]
@@ -30,16 +29,11 @@ P <- cfg$paths
 
 rat <- readr::read_csv(file.path(P$processed, "ratings_analysed.csv"), show_col_types = FALSE)
 means <- verb_affectedness(rat)
-check <- outcome_neutral_check(means, cfg$outcome_neutral$min_affectedness_sd)
 scaled <- scale_verb_affectedness(means)
+spread <- affectedness_summary(means)
 
 readr::write_csv(scaled, file.path(P$processed, "verb_affectedness.csv"))
-readr::write_csv(check, file.path(P$results, "outcome_neutral.csv"))
+readr::write_csv(spread, file.path(P$results, "affectedness_summary.csv"))
 
-message(sprintf("[stage2:02] outcome-neutral check passed by %d of %d varieties",
-                sum(check$passes), nrow(check)))
-if (any(!check$passes)) {
-  message("[stage2:02] left out of the confirmatory analyses: ",
-          paste(sprintf("%s (SD %.2f)", check$Variety[!check$passes],
-                        check$sd_verb_means[!check$passes]), collapse = ", "))
-}
+message(sprintf("[stage2:02] affectedness scores for %d varieties; SD of the verbs' means %.2f to %.2f",
+                nrow(spread), min(spread$sd_verb_means), max(spread$sd_verb_means)))

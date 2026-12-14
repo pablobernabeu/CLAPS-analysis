@@ -175,9 +175,24 @@ n_measured_pp <- kpppop$K[kpppop$population == "five"]
 # yet known. The quoted rates hold the population's mean and spread at their posterior
 # mean and median, as a conventional power analysis does (--mode=point), at 20 to 40
 # languages (--k=20,25,30,35,40), with the shares of studies ending at or below 1/10
-# (--bf-bands).
-kpoint <- read_csv(paste0(K_DIR, "klanguage_registered_languages_point_bands_none_known_onesided.csv"),
-                   show_col_types = FALSE)
+# (--bf-bands). The registered tables are at 80 participants per language. The protocol's
+# minimum is 60 (the PI's decision of 13 December 2026), so the rates quoted are those of
+# the same simulated studies with every language at 60 participants, whose participant
+# part of the standard error grows as sqrt(80 / 60) (--n-participants=80,60). The rows at
+# 80 of those runs must reproduce the registered tables, or the render stops.
+read_at_60 <- function(file, registered) {
+  p <- read_csv(paste0(K_DIR, file), show_col_types = FALSE)
+  stopifnot(setequal(unique(p$n_participants), c(60, 80)))
+  m <- merge(p[p$n_participants == 80, ], registered, by = c("hypothesis", "population", "K"),
+             suffixes = c("", "_registered"))
+  stopifnot(nrow(m) == nrow(registered), isTRUE(all.equal(m$power, m$power_registered)),
+            isTRUE(all.equal(m$p_bf_low, m$p_bf_low_registered)))
+  p[p$n_participants == 60, ]
+}
+kpoint80 <- read_csv(paste0(K_DIR, "klanguage_registered_languages_point_bands_none_known_onesided.csv"),
+                     show_col_types = FALSE)
+kpoint <- read_at_60("klanguage_registered_participants_languages_point_bands_none_known_onesided.csv",
+                     kpoint80)
 stopifnot(all(kpoint$known == "none"), all(kpoint$mode == "point"), all(kpoint$test == "onesided"),
           length(unique(kpoint$n_reps)) == 1)
 # The registered tables name their sets as the two population tables above do.
@@ -218,18 +233,21 @@ more_rates <- function(h) {
 # The same tests allowing for uncertainty about the mean and spread, which each simulated
 # study draws from their posterior (the assurance, --k=20,25,30,35,40 --bf-bands). The text
 # quotes them once.
-kunc <- read_csv(paste0(K_DIR, "klanguage_registered_languages_bands_none_known_onesided.csv"),
-                 show_col_types = FALSE)
+kunc80 <- read_csv(paste0(K_DIR, "klanguage_registered_languages_bands_none_known_onesided.csv"),
+                   show_col_types = FALSE)
+kunc <- read_at_60("klanguage_registered_participants_languages_bands_none_known_onesided.csv", kunc80)
 stopifnot(all(kunc$known == "none"), !"mode" %in% names(kunc), all(kunc$test == "onesided"))
 # The same studies with 60 verbs per language, the fewest the protocol allows
-# (--n-verbs=72,60 at 20 and 25 languages), at the estimated effect and allowing for
-# uncertainty. Their 72-verb rows must be the quoted rates, and the render stops if any
-# quoted rate falls by a percentage point or more, which the text rules out.
+# (--n-verbs=72,60 --n-participants=60 at 20 and 25 languages), at the estimated effect
+# and allowing for uncertainty. Their 72-verb rows must be the quoted rates, and the
+# render stops if any quoted rate falls by a percentage point or more, which the text
+# rules out.
 kverbs <- list(
-  point = read_csv(paste0(K_DIR, "klanguage_registered_verbs_languages_point_none_known_onesided.csv"),
+  point = read_csv(paste0(K_DIR, "klanguage_registered_verbs_participants_languages_point_none_known_onesided.csv"),
                    show_col_types = FALSE),
-  unc = read_csv(paste0(K_DIR, "klanguage_registered_verbs_languages_none_known_onesided.csv"),
+  unc = read_csv(paste0(K_DIR, "klanguage_registered_verbs_participants_languages_none_known_onesided.csv"),
                  show_col_types = FALSE))
+stopifnot(all(vapply(kverbs, function(x) all(x$n_participants == 60), logical(1))))
 verbs_fall <- unlist(lapply(names(kverbs), function(nm) {
   vapply(c("H1", "H2"), function(h) {
     k <- if (h == "H1") K_PLAN else K_PLAN_PP
@@ -244,10 +262,22 @@ verbs_fall <- unlist(lapply(names(kverbs), function(nm) {
 stopifnot(all(verbs_fall < 0.01))
 # Studies with no effect, a mean of zero with the estimated spread (--mode=null
 # --bf-bands): the share that reaches 10 is the rate of misleading evidence.
-knull <- read_csv(paste0(K_DIR, "klanguage_registered_languages_null_bands_none_known_onesided.csv"),
-                  show_col_types = FALSE)
+knull80 <- read_csv(paste0(K_DIR, "klanguage_registered_languages_null_bands_none_known_onesided.csv"),
+                    show_col_types = FALSE)
+knull <- read_at_60("klanguage_registered_participants_languages_null_bands_none_known_onesided.csv",
+                    knull80)
 stopifnot(all(knull$mode == "null"), all(knull$test == "onesided"))
 null_rate <- function(h) sprintf("%.1f%%", 100 * kreg_rate(h, tab = knull))
+# The text says that 80 participants in place of 60 change no quoted rate by as much as
+# half a percentage point: at the estimated effect with every number of languages quoted,
+# allowing for uncertainty and with no effect.
+ppt_shift <- max(unlist(lapply(c("H1", "H2"), function(h) {
+  ks <- if (h == "H1") c(K_PLAN, K_MORE) else k_pp(c(K_PLAN, K_MORE))
+  c(vapply(ks, function(k) abs(kreg_rate(h, K = k) - kreg_rate(h, K = k, tab = kpoint80)), 0),
+    abs(kreg_rate(h, tab = kunc) - kreg_rate(h, tab = kunc80)),
+    abs(kreg_rate(h, tab = knull) - kreg_rate(h, tab = knull80)))
+})))
+stopifnot(ppt_shift < 0.005)
 
 # The normal approximation to each language's analysis, from
 # scripts/estimate_per_language_approximations.R, calibrated against the decision arm by
@@ -266,8 +296,10 @@ kreg_wide <- list(
 kreg_shift <- local({
   k <- unique(c(kreg_wide$point$se_scale, kreg_wide$unc$se_scale))
   stopifnot(length(k) == 1, isTRUE(all.equal(k, unique(pla$k))))
-  fall <- c(vapply(c("H1", "H2"), function(h) kreg_rate(h) - kreg_rate(h, tab = kreg_wide$point), 0),
-            vapply(c("H1", "H2"), function(h) kreg_rate(h, tab = kunc) - kreg_rate(h, tab = kreg_wide$unc), 0))
+  # The widened runs are at 80 participants, so they are compared with the registered
+  # tables at 80.
+  fall <- c(vapply(c("H1", "H2"), function(h) kreg_rate(h, tab = kpoint80) - kreg_rate(h, tab = kreg_wide$point), 0),
+            vapply(c("H1", "H2"), function(h) kreg_rate(h, tab = kunc80) - kreg_rate(h, tab = kreg_wide$unc), 0))
   stopifnot(all(fall >= 0))
   list(k = k, max_fall = max(fall))
 })
@@ -305,8 +337,8 @@ an event affects the person or thing it happens to, influences the acceptability
 sentences more than that of active ones, and whether that pattern holds across languages. The
 primary hypothesis (H1) holds that the affectedness slope is steeper for passives than for
 actives, and the secondary hypothesis (H2) that it is also steeper for passives than for
-pseudo-passives. This report evaluates by simulation what the planned design, 80 participants per
-language in at least `r K_PLAN` languages, can be expected to deliver. Both hypotheses are tested
+pseudo-passives. This report evaluates by simulation what the planned design, 60 to 80 participants
+per language in at least `r K_PLAN` languages, can be expected to deliver. Both hypotheses are tested
 across languages in a two-stage synthesis: each language is analysed with the planned ordinal
 model, and the estimates are combined in a Bayesian random-effects meta-analysis, with a one-sided
 Bayes factor against the null hypothesis of no effect. Which languages will take part is not yet
@@ -481,7 +513,7 @@ random effect. The mean across languages takes a normal prior with the standard 
 per-language prior, and the between-language standard deviation, $\tau$, a half-normal prior with
 a scale of 0.5. One- and two-stage analyses of data from many studies give very similar results
 when each study is large and both make the same modelling assumptions [@burkeEnsorRiley2017],
-and each language here contributes 80 participants and about 72 verbs. A single model across all languages proved hard to fit (see
+and each language here contributes 60 to 80 participants and about 72 verbs. A single model across all languages proved hard to fit (see
 Limitations), so it is kept as a planned robustness check, reported beside the confirmatory test
 but deciding neither hypothesis.
 
@@ -565,8 +597,10 @@ will take part is not yet known, so the simulations do not assume that any of th
 so far, the three CLAPS pilots and the four other meta-analysis languages, is among them. Instead,
 every language's effect is drawn from a population whose mean and between-language spread are held
 at their estimates from those seven (the posterior mean and median), as in a conventional power
-analysis. Each language's estimate is simulated at the precision that 80 participants and 72 verbs
-achieve, and each simulated study is analysed as registered. For H2, the population is estimated
+analysis. Each language's estimate is simulated at the precision that 60 participants, the minimum
+the protocol allows, and 72 verbs achieve, and each simulated study is analysed as registered. With
+80 participants in every language, none of the rates below changes by as much as half a percentage
+point. For H2, the population is estimated
 from the `r num_word(n_measured_pp)` measured languages with a pseudo-passive.
 
 On these assumptions, the pooled test of H1 reaches a Bayes factor of 10 in
@@ -588,9 +622,10 @@ chance that the mean effect is small.
 
 # The Sampling Plan
 
-Every team will collect usable data from 80 participants, replacing any participant who is
-excluded. The number is fixed in advance because each team must state its sample size to its
-ethics committee. Each language will use as close to 72 verbs as its supply of suitable verbs
+Every team will aim for usable data from 80 participants, replacing any participant who is
+excluded, and a language with fewer than 60 when data collection closes is left out of the
+confirmatory analyses. The numbers are fixed in advance because each team must state its sample
+size to its ethics committee. Each language will use as close to 72 verbs as its supply of suitable verbs
 allows. Every language enters the pooled tests whatever its pilot showed, Turkish included, since
 leaving a language out on the strength of its pilot would amount to choosing languages by their
 results. The H2 rates above already allow for the Turkish reversal, since Turkish is one of the
@@ -602,12 +637,12 @@ Bayesian plan, it asks that data collection continue until the Bayes factor is "
 favour of the experimental hypothesis over the null hypothesis (or vice versa)". Authors with
 limited resources may instead state a maximum feasible sample, "sufficiently large that
 inconclusive results at this sample size would nevertheless be an important message for the
-field". CLAPS takes the second route for both hypotheses. Each team stops at 80 participants, the
-most the collecting teams can provide, and data collection closes six months after the minimum of
-`r K_PLAN` languages is reached, whatever the Bayes factors. A test whose Bayes factor has reached neither 10 nor 1/10 by then is reported as inconclusive. At
-that sample, each language is close to the limit its verbs set, so further participants would add
+field". CLAPS takes the second route for both hypotheses. Each team stops at 80 participants at
+most, as many as the collecting teams can provide, and data collection closes six months after the
+minimum of `r K_PLAN` languages is reached, whatever the Bayes factors. A test whose Bayes factor has reached neither 10 nor 1/10 by then is reported as inconclusive. At
+these samples, each language is close to the limit its verbs set, so further participants would add
 little. An inconclusive result from at least `r K_PLAN` languages and
-`r format(80 * K_PLAN, big.mark = ",")` participants would still be an important message for the
+`r format(60 * K_PLAN, big.mark = ",")` participants would still be an important message for the
 field.
 
 <!-- The table follows the stopping rule. With the text of 2 November 2026, placing it
@@ -628,8 +663,9 @@ field.
 
 `\vspace{-8pt}`{=latex}
 
-*Note.* The rates are at 80 participants per language and at the estimated effects. For H2, the
-numbers of languages are those with a pseudo-passive, three quarters of the total.
+*Note.* The rates are at 60 participants per language, the minimum, and at the estimated effects;
+with 80, none changes by as much as half a percentage point. For H2, the numbers of languages are
+those with a pseudo-passive, three quarters of the total.
 
 `\vspace{12pt}`{=latex}
 
@@ -668,7 +704,7 @@ far are a convenience sample from five families in two macroareas, and the simul
 every language as a draw from a population like them. They also give each language's estimate the
 standard error of a normal approximation to its analysis. The calibration behind the rates for a
 language without a pilot widens that standard error by a factor of `r num2(kreg_shift$k)`, and
-with it no rate with `r K_PLAN` languages falls by more than
+with it, at 80 participants, no rate with `r K_PLAN` languages falls by more than
 `r sprintf("%.2f", 100 * kreg_shift$max_fall)` percentage points.
 
 {{< pagebreak >}}

@@ -40,8 +40,7 @@ lang <- read_language_table(cfg$languages_table)
 
 acc <- readr::read_csv(file.path(P$processed, "acceptability_analysed.csv"), show_col_types = FALSE)
 scores <- readr::read_csv(file.path(P$processed, "verb_affectedness.csv"), show_col_types = FALSE)
-check <- readr::read_csv(file.path(P$results, "outcome_neutral.csv"), show_col_types = FALSE)
-analysed <- lang$variety[lang$variety %in% check$Variety[check$passes]]
+analysed <- lang$variety[lang$variety %in% unique(scores$Variety)]
 
 pooled <- build_pooled_data(lapply(analysed, function(v) {
   build_variety_data(dplyr::filter(acc, Variety == v), dplyr::filter(scores, Variety == v))

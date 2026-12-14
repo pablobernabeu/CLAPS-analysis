@@ -45,10 +45,9 @@ lang <- read_language_table(cfg$languages_table)
 
 acc <- readr::read_csv(file.path(P$processed, "acceptability_analysed.csv"), show_col_types = FALSE)
 scores <- readr::read_csv(file.path(P$processed, "verb_affectedness.csv"), show_col_types = FALSE)
-check <- readr::read_csv(file.path(P$results, "outcome_neutral.csv"), show_col_types = FALSE)
-analysed <- check$Variety[check$passes]
-# Varieties in the order of the language table, so that --index and the seeds are stable.
-analysed <- lang$variety[lang$variety %in% analysed]
+# Every variety that step 1 kept, in the order of the language table, so that --index
+# and the seeds are stable.
+analysed <- lang$variety[lang$variety %in% unique(scores$Variety)]
 
 todo <- if ("--all" %in% args) {
   analysed

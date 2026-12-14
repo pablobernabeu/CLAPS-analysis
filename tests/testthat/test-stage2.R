@@ -48,6 +48,23 @@ test_that("validate_task_data stops on malformed input", {
   expect_error(validate_task_data(bad, "acceptability"), "duplicated")
 })
 
+test_that("two teams of one variety may reuse participant codes, but not three teams", {
+  two <- rbind(transform(make_participant("p1"), Team = "T1"),
+               transform(make_participant("p1"), Team = "T2"))
+  expect_silent(v <- validate_task_data(two, "acceptability"))
+  expect_setequal(unique(v$Team), c("T1", "T2"))
+  # Without a Team column, a team is its variety.
+  expect_equal(unique(validate_task_data(make_participant("p1"), "acceptability")$Team), "X")
+  expect_error(validate_task_data(rbind(two, transform(make_participant("p1"), Team = "T3")),
+                                  "acceptability"), "up to two teams")
+  # Combined, the two teams' codes are prefixed and stay distinct; a one-team variety
+  # keeps its codes.
+  one <- with_team(make_participant("p1", variety = "Y"))
+  comb <- combine_teams(rbind(v, one))
+  expect_setequal(unique(comb$Participant), c("T1 / p1", "T2 / p1", "p1"))
+  expect_equal(unique(comb$Participant[comb$Variety == "Y"]), "p1")
+})
+
 test_that("each exclusion criterion is applied at its registered threshold", {
   d <- rbind(
     make_participant("ok"),
@@ -74,16 +91,46 @@ test_that("each exclusion criterion is applied at its registered threshold", {
   expect_true(e$incomplete[e$Participant == "missing_trial"])
 })
 
-test_that("cap_sample keeps the registered number and needs an order to trim", {
+test_that("a participant short of attention trials is incomplete", {
+  d <- make_participant("nine_checks")
+  d <- d[!(d$Trial_Type == "attention" & d$Trial == max(d$Trial)), ]
+  e <- participant_exclusions(validate_task_data(d, "acceptability"), "acceptability",
+                              n_attention = 10)
+  expect_equal(e$n_attention, 9L)
+  expect_true(e$incomplete)
+  expect_false(e$failed_attention)
+  expect_true(e$excluded)
+})
+
+test_that("cap_sample keeps between the minimum and the maximum, trimming by session order", {
   e <- data.frame(Variety = "X", Participant = sprintf("p%d", 1:5), excluded = c(FALSE, FALSE, TRUE, FALSE, FALSE))
-  expect_equal(attr(cap_sample(e, 5), "complete"), character(0))
-  four <- cap_sample(e, 4)
+  # Four included: below a minimum of 5, nothing is analysed.
+  none <- cap_sample(e, 5, 6)
+  expect_equal(attr(none, "complete"), character(0))
+  expect_equal(sum(none$analysed), 0)
+  # Between the minimum and the maximum, all four are kept.
+  four <- cap_sample(e, 3, 6)
   expect_equal(sum(four$analysed), 4)
   expect_equal(attr(four, "complete"), "X")
-  expect_error(cap_sample(e, 3), "Session_Order")
+  # Above the maximum, the first to complete are kept, which needs the session order.
+  expect_error(cap_sample(e, 2, 3), "Session_Order")
   ord <- data.frame(Variety = "X", Participant = sprintf("p%d", 1:5), Session_Order = 5:1)
-  three <- cap_sample(e, 3, ord)
+  three <- cap_sample(e, 2, 3, ord)
   expect_setequal(three$Participant[three$analysed], c("p2", "p4", "p5"))
+})
+
+test_that("cap_sample caps each team and applies the minimum to the variety", {
+  e <- data.frame(Variety = "X", Team = rep(c("T1", "T2"), c(4, 2)),
+                  Participant = c("p1", "p2", "p3", "p4", "p1", "p2"), excluded = FALSE)
+  ord <- data.frame(Variety = "X", Team = rep(c("T1", "T2"), c(4, 2)),
+                    Participant = c("p1", "p2", "p3", "p4", "p1", "p2"), Session_Order = c(4:1, 1:2))
+  # The maximum of 3 applies to each team: T1 keeps its first three, T2 both of its two.
+  r <- cap_sample(e, 5, 3, ord)
+  expect_equal(attr(r, "complete"), "X")
+  expect_setequal(paste(r$Team, r$Participant)[r$analysed], c("T1 p2", "T1 p3", "T1 p4", "T2 p1", "T2 p2"))
+  # Neither team reaches a minimum of 5 alone, and together they need 5: with 6 they would.
+  expect_equal(attr(cap_sample(e, 6, 3, ord), "complete"), character(0))
+  expect_equal(sum(cap_sample(e, 6, 4, ord)$analysed), 6)
 })
 
 test_that("the affectedness predictor is scaled over verbs, to an SD of 0.5", {
@@ -99,13 +146,13 @@ test_that("the affectedness predictor is scaled over verbs, to an SD of 0.5", {
   expect_equal(sd(s$Semantics_scaled), 0.5, tolerance = 1e-12)
 })
 
-test_that("the outcome-neutral check passes an SD at the threshold and fails one below", {
+test_that("the affectedness summary describes the spread and excludes no variety", {
   m <- data.frame(Variety = rep(c("A", "B"), each = 4),
                   Semantics = c(c(4, 4, 4, 4) + c(-1, 1, -1, 1) * 0.5 * sqrt(3 / 4), 4 + c(-0.1, 0.1, 0, 0)))
-  ch <- outcome_neutral_check(m, min_sd = 0.5)
-  expect_equal(ch$sd_verb_means[ch$Variety == "A"], 0.5, tolerance = 1e-12)
-  expect_true(ch$passes[ch$Variety == "A"])
-  expect_false(ch$passes[ch$Variety == "B"])
+  s <- affectedness_summary(m)
+  expect_equal(s$Variety, c("A", "B"))
+  expect_equal(s$sd_verb_means[s$Variety == "A"], 0.5, tolerance = 1e-12)
+  expect_false("passes" %in% names(s))
 })
 
 test_that("extract_interactions halves the coefficients and copes without a pseudo-passive", {
@@ -173,8 +220,9 @@ test_that("the Stage 2 settings parse and match the Stage 1 report", {
   expect_equal(cfg$sampler$warmup, 2000L)
   expect_equal(cfg$sampler$adapt_delta, 0.99)
   expect_equal(cfg$sampler$max_treedepth, 12L)
-  expect_equal(cfg$samples$acceptability, 80L)
-  expect_equal(cfg$samples$ratings, 20L)
+  expect_equal(cfg$samples$acceptability, list(min = 60L, max = 80L))
+  expect_equal(cfg$samples$ratings, list(min = 20L, max = 20L))
+  expect_null(cfg$outcome_neutral)
   expect_equal(cfg$exclusions$attention_min_correct, 8L)
   expect_equal(cfg$exclusions$straightline_share, 0.95)
   expect_equal(cfg$inference$bf_threshold, 10L)

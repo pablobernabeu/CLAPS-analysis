@@ -44,6 +44,15 @@
 # The rates go to klanguage_registered_verbs.csv, one set per count; at 72 verbs they
 # are the registered table's. This option and --se-scale cannot be combined.
 #
+# With --n-participants=80,70,60 every simulated language tests that many participants
+# in the grammaticality-judgement task. The participant part of its SE scales as
+# sqrt(80 / N), as se_for() in run_klanguage_design_analysis.R scales it, and the verb
+# part is unchanged. The studies keep their seeds, so the rates differ only through
+# the SEs. They go to klanguage_registered_participants.csv, one set per sample size;
+# at 80 they are the registered table's. Combined with --n-verbs, every pair of a verb
+# count and a sample size is run, into klanguage_registered_verbs_participants.csv.
+# This option cannot be combined with --se-scale.
+#
 # The registered table assumes that the measured languages take part, seven for H1
 # and five for H2, each with its effect drawn from its estimate. With --known=none
 # none of them does, and every one of the K languages is drawn from the population
@@ -75,9 +84,9 @@
 # the table's name; the default, --test=directional, reproduces the tables reported
 # until then. --mode=null draws every language from a population with a mean of zero
 # and the estimated between-language SD, for the rates of misleading evidence, and
-# needs --known=none. --k can be combined with --n-verbs and --se-scale, so that those
-# checks can run at 25 languages; include 20 in --k to keep the check against the
-# reported cells.
+# needs --known=none. --k can be combined with --n-verbs, --n-participants and
+# --se-scale, so that those checks can run at 25 languages; include 20 in --k to keep
+# the check against the reported cells.
 #
 # Inputs: outputs/design_summary_pilot/{cross_language_effects_harmonised,
 #   pilot_params_ceilings,klanguage_known7,klanguage_pseudo_passive}.csv,
@@ -87,12 +96,15 @@
 #   config/stage2_languages.csv.
 # Output: klanguage_registered.csv in --outdir, or klanguage_registered_se_scaled.csv
 #   when the SEs are widened, or klanguage_registered_verbs.csv for other verb counts,
-#   each with the words above, "_none_known" or "_recruited_known" and "_onesided" added,
-#   and a run log. Writing into outputs/design_summary_pilot replaces the reported table, so it
+#   or klanguage_registered_participants.csv for other sample sizes (with
+#   "_verbs_participants" for both), each with the
+#   words above, "_none_known" or "_recruited_known" and "_onesided" added, and a run
+#   log. Writing into outputs/design_summary_pilot replaces the reported table, so it
 #   needs --overwrite-reported, and the log then goes to outputs/logs.
 # Run from design_analysis/:
 #   Rscript scripts/run_klanguage_registered.R --outdir=DIR [--reps=4000]
-#     [--se-scale=calibrated | --n-verbs=72,48,36] [--k=20,25,30] [--mode=point | --mode=null]
+#     [--se-scale=calibrated | --n-verbs=72,48,36 | --n-participants=80,70,60]
+#     [--k=20,25,30] [--mode=point | --mode=null]
 #     [--bf-bands] [--known=none | --known=recruited] [--test=onesided] [--log=FILE]
 # ---------------------------------------------------------------------------
 
@@ -125,6 +137,15 @@ if (!length(N_VERBS) || anyNA(N_VERBS) || any(N_VERBS < 1L | N_VERBS > 72L) || a
 }
 VERBS_RUN <- !identical(N_VERBS, 72L)
 if (VERBS_RUN && SE_SCALE != 1) stop("--n-verbs and --se-scale cannot be combined")
+# The participants every simulated language tests: N_STUDY, 80, for the registered table.
+N_STUDY <- 80L
+N_PPT <- suppressWarnings(as.integer(strsplit(aval("--n-participants", as.character(N_STUDY)),
+                                              ",", fixed = TRUE)[[1]]))
+if (!length(N_PPT) || anyNA(N_PPT) || any(N_PPT < 1L) || anyDuplicated(N_PPT)) {
+  stop("--n-participants must list distinct positive whole numbers")
+}
+PPT_RUN <- !identical(N_PPT, N_STUDY)
+if (PPT_RUN && SE_SCALE != 1) stop("--n-participants and --se-scale cannot be combined")
 # The numbers of languages for H1: 20 for the registered table.
 K_LIST <- suppressWarnings(as.integer(strsplit(aval("--k", "20"), ",", fixed = TRUE)[[1]]))
 if (!length(K_LIST) || anyNA(K_LIST) || any(K_LIST < 2L) || anyDuplicated(K_LIST)) {
@@ -140,8 +161,12 @@ BANDS <- "--bf-bands" %in% args
 # reported until 2 November 2026, or one-sided against a zero mean, as registered since.
 TEST <- aval("--test", "directional")
 if (!TEST %in% c("directional", "onesided")) stop("--test must be 'directional' or 'onesided'")
-OUT_NAME <- if (VERBS_RUN) {
+OUT_NAME <- if (VERBS_RUN && PPT_RUN) {
+  "klanguage_registered_verbs_participants"
+} else if (VERBS_RUN) {
   "klanguage_registered_verbs"
+} else if (PPT_RUN) {
+  "klanguage_registered_participants"
 } else if (SE_SCALE == 1) {
   "klanguage_registered"
 } else {
@@ -172,7 +197,8 @@ INPUTS <- c(file.path(IN, c("cross_language_effects_harmonised.csv", "pilot_para
             if (identical(SE_SCALE_ARG, "calibrated")) APPROX_TABLE,
             if (KNOWN == "recruited") RECRUITED_TABLE)
 log_con <- start_run_log(LOG, INPUTS, replicates = REPS, se_scale = SE_SCALE,
-                         n_verbs = paste(N_VERBS, collapse = ","), known = KNOWN,
+                         n_verbs = paste(N_VERBS, collapse = ","),
+                         n_participants = paste(N_PPT, collapse = ","), known = KNOWN,
                          k = paste(K_LIST, collapse = ","), mode = MODE, bf_bands = BANDS, test = TEST,
                          out = OUT)
 
@@ -277,16 +303,27 @@ take_part <- function(measured) {
 #' A standard-error split from split_se() with both parts multiplied by one factor.
 scale_se <- function(sp, k) list(shared = sp$shared * k, indep = sp$indep * k)
 
-#' The SE splits to analyse: one per verb count, or the one SE scale.
+#' The SE splits to analyse: one per pair of a verb count and a sample size, or the one
+#' SE scale.
 #'
-#' @param se_verb,se_ppt The verb and participant parts of a language's SE at 72 verbs.
-#' @return A list of list(n_verbs, sp); n_verbs is NA unless this is a verb-count run.
+#' The verb part scales as sqrt(72 / n_verbs) and the participant part as
+#' sqrt(80 / n_participants); at 72 verbs and 80 participants both factors are exactly 1,
+#' so those splits are identical to the registered one.
+#'
+#' @param se_verb,se_ppt The verb and participant parts of a language's SE at 72 verbs
+#'   and 80 participants.
+#' @return A list of list(n_verbs, n_participants, sp), verb counts varying fastest.
 se_variants <- function(se_verb, se_ppt) {
-  if (!VERBS_RUN) {
-    return(list(list(n_verbs = NA_integer_, sp = scale_se(split_se(se_verb, se_ppt, RHO_EFF_VERB), SE_SCALE))))
+  if (!VERBS_RUN && !PPT_RUN) {
+    return(list(list(n_verbs = NA_integer_, n_participants = NA_integer_,
+                     sp = scale_se(split_se(se_verb, se_ppt, RHO_EFF_VERB), SE_SCALE))))
   }
-  lapply(N_VERBS, function(n) {
-    list(n_verbs = n, sp = split_se(se_verb * sqrt(72 / n), se_ppt, RHO_EFF_VERB))
+  grid <- expand.grid(n_verbs = N_VERBS, n_participants = N_PPT)
+  lapply(seq_len(nrow(grid)), function(i) {
+    n <- grid$n_verbs[i]
+    m <- grid$n_participants[i]
+    list(n_verbs = n, n_participants = m,
+         sp = split_se(se_verb * sqrt(72 / n), se_ppt * sqrt(N_STUDY / m), RHO_EFF_VERB))
   })
 }
 
@@ -334,6 +371,7 @@ variant_rows <- function(Y0, sp0, variants, draw, lead, prior_sd) {
       mid <- bf > 1 / 10 & bf < 10
     }
     if (VERBS_RUN) row$n_verbs <- v$n_verbs
+    if (PPT_RUN) row$n_participants <- v$n_participants
     if (BANDS) {
       row$p_bf_low <- mean(low)
       row$p_inconclusive <- mean(mid)
@@ -401,9 +439,8 @@ fl <- vapply(seq_along(PP_LANGS), function(i) {
   sqrt(pl[[i]]$Sigma_verb["S_TypePseudo_Passive", "S_TypePseudo_Passive"] / sxx[i]) * sdx[i]
 }, numeric(1))
 # The participant part of the standard error shrinks from the pilot samples to the
-# study's 80 participants, and the verb part does not.
+# study's 80 participants (N_STUDY, above), and the verb part does not.
 N_PILOT <- c(English = 70, Turkish = 70)  # harmonised pilot samples (report, Appendix A)
-N_STUDY <- 80
 se_ppt2 <- sqrt(max(mean(vapply(d2, sd, numeric(1)))^2 - mean(fl)^2, 0)) *
   sqrt(mean(N_PILOT) / N_STUDY)
 sp2 <- split_se(mean(fl), se_ppt2, RHO_EFF_VERB)

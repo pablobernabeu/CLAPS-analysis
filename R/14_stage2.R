@@ -7,8 +7,8 @@
 #
 # What the Stage 1 report fixes, and where it is implemented here
 #   Exclusions (Exclusion criteria)           participant_exclusions()
-#   Sample of 80 + 20 per language (Sampling)  cap_sample()
-#   Outcome-neutral check (Exclusion criteria) outcome_neutral_check()
+#   Samples of 60 to 80 and 20 (Sampling)      cap_sample()
+#   Two teams of one variety (Analysis plan)   with_team(), combine_teams()
 #   Affectedness predictor (Pre-processing)    verb_affectedness(), scale_verb_affectedness()
 #   Individual-language models and ladder      fit_variety_model(), via R/09_model_ladder.R
 #   Per-SD interaction estimates               extract_interactions()
@@ -48,8 +48,7 @@ suppressPackageStartupMessages({
 stage2_config <- function(path = "config/analysis_config.yaml") {
   cfg <- yaml::read_yaml(path)$stage2
   if (is.null(cfg)) stop("[stage2] no stage2 block in ", path)
-  needed <- c("sampler", "exclusions", "samples", "outcome_neutral", "inference",
-              "languages_table", "seed_base")
+  needed <- c("sampler", "exclusions", "samples", "inference", "languages_table", "seed_base")
   missing <- setdiff(needed, names(cfg))
   if (length(missing)) stop("[stage2] stage2 block lacks: ", paste(missing, collapse = ", "))
   cfg$meta_prior_sd <- meta_prior_sd()
@@ -62,8 +61,8 @@ stage2_config <- function(path = "config/analysis_config.yaml") {
 #' stage2/dry_run/simulate_data.R. It is the only route by which anything below
 #' differs from the registered values: smaller samples and fewer verbs, so that the
 #' simulated data stay small, and a shorter sampler, so that it finishes on a laptop.
-#' The exclusion rules, the outcome-neutral threshold, the priors, the convergence
-#' criteria and the ladders are the registered ones in both modes.
+#' The exclusion rules, the priors, the convergence criteria and the ladders are the
+#' registered ones in both modes.
 #'
 #' @param cfg Output of stage2_config().
 #' @param dry_run Logical.
@@ -74,7 +73,8 @@ stage2_settings <- function(cfg, dry_run = FALSE) {
   cfg$paths <- list(raw = file.path(base, "raw"), processed = file.path(base, "processed"),
                     fits = file.path(base, "fits"), results = file.path(base, "results"))
   cfg$languages_table <- file.path(base, "languages.csv")
-  cfg$samples <- list(acceptability = 24L, ratings = 8L, min_verbs = 12L, max_verbs = 12L)
+  cfg$samples <- list(acceptability = list(min = 18L, max = 24L), ratings = list(min = 8L, max = 8L),
+                      min_verbs = 12L, max_verbs = 12L)
   cfg$sampler <- list(chains = 4L, iter = 1000L, warmup = 500L, cores = 4L,
                       adapt_delta = cfg$sampler$adapt_delta,
                       max_treedepth = cfg$sampler$max_treedepth)
@@ -136,11 +136,46 @@ STAGE2_COLUMNS <- list(
                     "Attention_Target", "Response")
 )
 
+#' Give every row its team.
+#'
+#' Up to two teams may test one variety, and their data are then combined and analysed
+#' with a single individual-language model (Stage 1 report, Analysis plan). Each such
+#' team's files carry the variety's name in Variety and the team's own label in Team. A
+#' variety tested by one team needs no Team column, and its rows take the variety's name
+#' as their team.
+#'
+#' @param df Data with a Variety column and, optionally, a Team column.
+#' @return `df` with Team filled in, as character.
+with_team <- function(df) {
+  if (!"Team" %in% names(df)) df$Team <- NA_character_
+  df$Team <- as.character(df$Team)
+  miss <- is.na(df$Team) | df$Team == ""
+  df$Team[miss] <- as.character(df$Variety[miss])
+  df
+}
+
+#' Participant codes that stay distinct when a variety's teams are combined.
+#'
+#' Each team codes its own participants, so two teams of one variety may both have a
+#' P001. In a variety tested by more than one team, every code is therefore prefixed
+#' with its team's label; a variety tested by one team keeps its codes.
+#'
+#' @param df Output of with_team().
+#' @return `df` with Participant as character, recoded where the variety has two teams.
+combine_teams <- function(df) {
+  n_teams <- tapply(df$Team, df$Variety, function(x) length(unique(x)))
+  two <- df$Variety %in% names(n_teams)[n_teams > 1]
+  df$Participant <- ifelse(two, paste(df$Team, df$Participant, sep = " / "),
+                           as.character(df$Participant))
+  df
+}
+
 #' Check one task's data against the canonical format, loudly.
 #'
 #' @param df Data frame for one task, one row per trial, attention checks included.
 #' @param task "acceptability" or "ratings".
-#' @return `df`, with Response as integer, or an error naming what is wrong.
+#' @return `df`, with Response as integer and Team filled in by with_team(), or an
+#'   error naming what is wrong.
 #' @details A missing Response is allowed here, because it is what the completeness
 #'   criterion excludes a participant for; every other malformed value stops the run,
 #'   since none of the criteria below could be applied to it as registered.
@@ -149,6 +184,12 @@ validate_task_data <- function(df, task = c("acceptability", "ratings")) {
   need <- STAGE2_COLUMNS[[task]]
   miss <- setdiff(need, names(df))
   if (length(miss)) stop("[stage2:", task, "] missing columns: ", paste(miss, collapse = ", "))
+  df <- with_team(df)
+  n_teams <- tapply(df$Team, df$Variety, function(x) length(unique(x)))
+  if (any(n_teams > 2)) {
+    stop("[stage2:", task, "] more than two teams for ", paste(names(n_teams)[n_teams > 2], collapse = ", "),
+         "; the Stage 1 report allows up to two teams per variety")
+  }
   bad <- function(what, rows) {
     stop("[stage2:", task, "] ", what, " in ", sum(rows), " row(s), e.g. row ", which(rows)[1])
   }
@@ -172,13 +213,13 @@ validate_task_data <- function(df, task = c("acceptability", "ratings")) {
   }
   rows <- att & !df$Attention_Target %in% c(1, 7)
   if (any(rows)) bad("attention trial without a target of 1 or 7", rows)
-  key <- paste(df$Variety, df$Participant, df$Trial, sep = "\r")
-  if (anyDuplicated(key)) bad("duplicated Variety-Participant-Trial", duplicated(key))
+  key <- paste(df$Variety, df$Team, df$Participant, df$Trial, sep = "\r")
+  if (anyDuplicated(key)) bad("duplicated Variety-Team-Participant-Trial", duplicated(key))
   # The same participant must not rate the same verb twice in the same version.
   if (task == "acceptability") {
-    k2 <- paste(df$Variety, df$Participant, df$Verb, df$S_Type, sep = "\r")[test]
+    k2 <- paste(df$Variety, df$Team, df$Participant, df$Verb, df$S_Type, sep = "\r")[test]
   } else {
-    k2 <- paste(df$Variety, df$Participant, df$Verb, df$Agent, sep = "\r")[test]
+    k2 <- paste(df$Variety, df$Team, df$Participant, df$Verb, df$Agent, sep = "\r")[test]
   }
   if (anyDuplicated(k2)) stop("[stage2:", task, "] a participant rated the same stimulus twice")
   df
@@ -203,19 +244,24 @@ validate_task_data <- function(df, task = c("acceptability", "ratings")) {
 #' @param task "acceptability" or "ratings".
 #' @param n_attention Attention trials each participant should have.
 #' @param attention_min_correct,straightline_share Registered thresholds.
-#' @return One row per participant and variety, with each criterion and `excluded`.
+#' @return One row per participant, with Variety, Team, each criterion and `excluded`.
 participant_exclusions <- function(df, task = c("acceptability", "ratings"), n_attention,
                                    attention_min_correct = 8, straightline_share = 0.95) {
   task <- match.arg(task)
+  df <- with_team(df)
+  # Inside the summarise() and mutate() below, n_attention names the column, so the
+  # expected count is kept under another name.
+  n_attention_expected <- n_attention
   versions <- if (task == "acceptability") "S_Type" else "Agent"
-  # The design count: each verb in every version the variety uses.
+  # The design count: each verb in every version the team uses. Two teams of one
+  # variety may use different verbs, so it is counted per team.
   expected <- df |>
     dplyr::filter(Trial_Type == "test") |>
-    dplyr::group_by(Variety) |>
+    dplyr::group_by(Variety, Team) |>
     dplyr::summarise(n_test_expected = dplyr::n_distinct(Verb) * dplyr::n_distinct(.data[[versions]]),
                      .groups = "drop")
   df |>
-    dplyr::group_by(Variety, Participant) |>
+    dplyr::group_by(Variety, Team, Participant) |>
     dplyr::summarise(
       n_test            = sum(Trial_Type == "test"),
       n_missing         = sum(is.na(Response)),
@@ -227,9 +273,9 @@ participant_exclusions <- function(df, task = c("acceptability", "ratings"), n_a
       },
       .groups = "drop"
     ) |>
-    dplyr::left_join(expected, by = "Variety") |>
+    dplyr::left_join(expected, by = c("Variety", "Team")) |>
     dplyr::mutate(
-      incomplete       = n_missing > 0 | n_test < n_test_expected | n_attention < n_attention,
+      incomplete       = n_missing > 0 | n_test < n_test_expected | n_attention < n_attention_expected,
       failed_attention = n_attention_right < attention_min_correct,
       straightlined    = !is.na(modal_share) & modal_share >= straightline_share,
       excluded         = incomplete | failed_attention | straightlined
@@ -238,46 +284,57 @@ participant_exclusions <- function(df, task = c("acceptability", "ratings"), n_a
 
 #' Keep the registered number of included participants per variety.
 #'
-#' Teams replace excluded participants until they have `n_target` usable ones, so a
-#' variety normally arrives with exactly that many. If it has more, the first
-#' `n_target` in order of data collection are kept, which needs `order_col`. If it
-#' has fewer, the variety has not completed data collection and is not analysed.
+#' Teams replace excluded participants and aim for `n_max` usable ones. A team with
+#' more keeps the first `n_max` in order of data collection, which needs `order`. The
+#' minimum applies to the variety, its teams' participants together: a variety with
+#' fewer than `n_min` when data collection closes is not analysed (Stage 1 report,
+#' Exclusion criteria and Sampling plan).
 #'
 #' @param excl Output of participant_exclusions().
-#' @param n_target Registered sample per variety (80 or 20).
-#' @param order Optional data frame with Variety, Participant and Session_Order.
-#' @return `excl` with a logical `analysed` column and a per-variety attribute
-#'   "complete" naming the varieties that reached `n_target`.
-cap_sample <- function(excl, n_target, order = NULL) {
+#' @param n_min Registered minimum per variety (60 participants, or 20 raters).
+#' @param n_max Registered maximum per team (80 participants, or 20 raters).
+#' @param order Optional data frame with Variety, Participant and Session_Order, and
+#'   Team where a variety has two teams.
+#' @return `excl` with a logical `analysed` column, TRUE only in varieties that reached
+#'   `n_min`, and an attribute "complete" naming those varieties.
+cap_sample <- function(excl, n_min, n_max = n_min, order = NULL) {
+  # The minimum is per variety and the maximum per team, so two teams together may
+  # need more than one team's maximum.
+  stopifnot(n_min >= 1, n_max >= 1)
+  excl <- with_team(excl)
+  if (!is.null(order)) order <- with_team(order)
   excl$analysed <- FALSE
-  complete <- character(0)
-  for (v in unique(excl$Variety)) {
-    i <- which(excl$Variety == v & !excl$excluded)
-    if (length(i) < n_target) next
-    if (length(i) > n_target) {
+  for (tm in unique(paste(excl$Variety, excl$Team, sep = "\r"))) {
+    i <- which(paste(excl$Variety, excl$Team, sep = "\r") == tm & !excl$excluded)
+    if (length(i) > n_max) {
+      who <- sub("\r", ", team ", tm, fixed = TRUE)
       if (is.null(order)) {
-        stop("[stage2] ", v, " has ", length(i), " included participants, more than ",
-             n_target, ", and no Session_Order to keep the first ", n_target)
+        stop("[stage2] ", who, " has ", length(i), " included participants, more than ",
+             n_max, ", and no Session_Order to keep the first ", n_max)
       }
-      o <- order$Session_Order[match(paste(v, excl$Participant[i]),
-                                     paste(order$Variety, order$Participant))]
-      if (anyNA(o)) stop("[stage2] Session_Order missing for some participants of ", v)
-      i <- i[order(o)][seq_len(n_target)]
+      o <- order$Session_Order[match(paste(tm, excl$Participant[i], sep = "\r"),
+                                     paste(order$Variety, order$Team, order$Participant, sep = "\r"))]
+      if (anyNA(o)) stop("[stage2] Session_Order missing for some participants of ", who)
+      i <- i[order(o)][seq_len(n_max)]
     }
     excl$analysed[i] <- TRUE
-    complete <- c(complete, v)
   }
+  n <- tapply(excl$analysed, excl$Variety, sum)
+  complete <- names(n)[n >= n_min]
+  excl$analysed[!excl$Variety %in% complete] <- FALSE
   attr(excl, "complete") <- complete
   excl
 }
 
 # ---------------------------------------------------------------------------
-# Affectedness (Stage 1 report, Pre-processing) and the outcome-neutral check
+# Affectedness (Stage 1 report, Pre-processing)
 # ---------------------------------------------------------------------------
 
 #' Mean affectedness rating of each verb, per variety.
 #'
-#' @param ratings Test trials of the ratings task from the analysed raters.
+#' @param ratings Test trials of the ratings task from the analysed raters. Where two
+#'   teams test one variety, their raters are pooled, so a verb that both teams use has
+#'   one score.
 #' @return One row per variety and verb: Semantics (the mean over raters and both
 #'   AGENT versions) and n_ratings.
 verb_affectedness <- function(ratings) {
@@ -287,20 +344,20 @@ verb_affectedness <- function(ratings) {
     dplyr::summarise(Semantics = mean(Response), n_ratings = dplyr::n(), .groups = "drop")
 }
 
-#' The outcome-neutral check: do the verbs differ enough in affectedness?
+#' The spread of the verbs' affectedness scores, per variety, for the report.
 #'
-#' The hypotheses concern the affectedness slope, which cannot be estimated in a
-#' variety whose verbs are rated alike. The check reads only the ratings task, so it
-#' is independent of the acceptability judgments it protects.
+#' Descriptive only: no variety is left out on the strength of it, since the Stage 1
+#' report sets no minimum spread.
 #'
 #' @param verb_means Output of verb_affectedness().
-#' @param min_sd Registered minimum SD of the verbs' mean ratings, in scale points.
-#' @return One row per variety with the SD, the number of verbs and `passes`.
-outcome_neutral_check <- function(verb_means, min_sd) {
+#' @return One row per variety: the number of verbs, and the mean, SD, minimum and
+#'   maximum of their mean ratings on the 7-point scale.
+affectedness_summary <- function(verb_means) {
   verb_means |>
     dplyr::group_by(Variety) |>
-    dplyr::summarise(n_verbs = dplyr::n(), sd_verb_means = stats::sd(Semantics), .groups = "drop") |>
-    dplyr::mutate(passes = sd_verb_means >= min_sd)
+    dplyr::summarise(n_verbs = dplyr::n(), mean_verb_means = mean(Semantics),
+                     sd_verb_means = stats::sd(Semantics), min_verb_mean = min(Semantics),
+                     max_verb_mean = max(Semantics), .groups = "drop")
 }
 
 #' Centre the verbs' mean ratings and divide by two of their SDs, per variety.
@@ -315,6 +372,10 @@ scale_verb_affectedness <- function(verb_means) {
 }
 
 #' Assemble one variety's analysis data.
+#'
+#' Where two teams test the variety, their participants enter one model, with the codes
+#' that combine_teams() made distinct, and the verbs both teams use are one level of
+#' Verb.
 #'
 #' @param acc Test trials of the acceptability task for the analysed participants.
 #' @param verb_scores Output of scale_verb_affectedness() for the same variety.

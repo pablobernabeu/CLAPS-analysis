@@ -3,8 +3,8 @@
 CLAPS (A Crosslinguistic Approach to Passive Semantics) asks whether the acceptability of
 passive sentences tracks how strongly the event affects the person it happens to, more than
 the acceptability of actives and pseudo-passives does, and whether this holds across languages.
-Teams in at least 25 languages will each collect acceptability judgments from 80 participants
-and affectedness ratings from 20 more. This repository holds the analysis registered in the
+Teams in at least 25 languages will each collect acceptability judgments from 60 to 80
+participants and affectedness ratings from 20 more. This repository holds the analysis registered in the
 Stage 1 Registered Report, the design analysis behind its sampling plan, and the report of
 that design analysis.
 
@@ -33,8 +33,8 @@ repository root:
 
 | Order | Script | What it does |
 |---|---|---|
-| 1 | `stage2/01_check_and_exclude.R` | Checks the teams' data and applies the registered exclusions |
-| 2 | `stage2/02_affectedness.R` | Builds the affectedness predictor and runs the outcome-neutral check |
+| 1 | `stage2/01_check_and_exclude.R` | Checks the teams' data, applies the registered exclusions and keeps the registered samples |
+| 2 | `stage2/02_affectedness.R` | Builds the affectedness predictor |
 | 3 | `stage2/03_fit_language_models.R` | Fits each language's model by the registered ladder |
 | 4 | `stage2/04_meta_analysis.R` | Tests H1 and H2 |
 | 5 | `stage2/05_robustness_single_model.R` | Robustness check: a single model across languages |
@@ -46,11 +46,13 @@ are in the `stage2` block of `config/analysis_config.yaml`.
 
 ## The design analysis
 
-With 25 languages, 19 of them with a pseudo-passive, and 80 participants per language, the
-registered test reaches a Bayes factor of 10 in 82% of simulated studies for H1 and 91% for H2
-at the estimated effect sizes, rising to 96% and 99% with 40 languages
-(`outputs/design_summary_pilot/klanguage_registered_languages_point_bands_none_known_onesided.csv`,
-from `scripts/run_klanguage_registered.R --test=onesided --known=none --mode=point`). The
+With 25 languages, 19 of them with a pseudo-passive, and 60 participants per language, the
+minimum, the registered test reaches a Bayes factor of 10 in 81% of simulated studies for H1 and
+91% for H2 at the estimated effect sizes, rising to 96% and 99% with 40 languages
+(`outputs/design_summary_pilot/klanguage_registered_participants_languages_point_bands_none_known_onesided.csv`,
+from `scripts/run_klanguage_registered.R --test=onesided --known=none --mode=point
+--n-participants=80,60`). With 80 participants, none of these rates changes by as much as half
+a percentage point. The
 simulations draw every language from a population whose mean and between-language spread are
 estimated from the seven languages measured so far: the three CLAPS pilots (English, Norwegian
 and Turkish) and the four further languages of Ambridge, Arnon and Bekman (2023). The report

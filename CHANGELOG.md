@@ -94,9 +94,46 @@ repeat it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1
   82.9] and H2 90.6% [89.6, 91.4] with 19, rising to 96.3% and 98.8% with 40 and 30;
   67.8% and 71.6% allowing for uncertainty; with no effect, a Bayes factor of 10 in 1.0%
   and 0.85%. They reproduce exactly an earlier one-off check (2026-11-02).
+- `scripts/run_klanguage_registered.R --n-participants=80,70,60,50`, which writes
+  `klanguage_registered_participants.csv`: the registered test on the same simulated
+  studies, with every language testing that many participants in the
+  grammaticality-judgement task, so that the participant part of its standard error
+  grows by the square root of 80 over the count, as `se_for()` scales it, and the verb
+  part is unchanged. With 25 languages, none of them measured, and the one-sided test at
+  the estimated effect, H1 falls from 81.675% at 80 participants to 81.475% at 60 and
+  81.225% at 50, and H2 stays between 90.55% and 90.625%. The rows for 80 participants
+  are the registered rates, and every other table is unchanged (2026-12-11).
+- `--n-participants` can now be combined with `--n-verbs`, which runs every pair of a
+  verb count and a sample size into `klanguage_registered_verbs_participants.csv`. With
+  60 participants per language, 60 verbs in place of 72 lower the one-sided rates by at
+  most 0.85 points (H1 with 25 languages, from 81.475% to 80.625%), against 0.7 points
+  with 80 participants. Runs of either option alone are unchanged (2026-12-13).
 
 ### Changed
 
+- The report gives the rates at 60 participants per language, the minimum of the Stage 1
+  protocol since 13 December: with 25 languages, H1 81% (95% Monte Carlo interval 80 to
+  83) and H2 91% (90 to 91), rising to 96% and 99% with 40 languages; 68% and 72%
+  allowing for uncertainty; with no effect, a Bayes factor of 10 in 1.0% and 0.8% of
+  studies; and 1,500 participants at the minimum. They come from five new tables run with
+  `--n-participants=80,60`, whose rows at 80 participants reproduce the registered tables,
+  as the render checks, and no quoted rate moves by as much as half a percentage point
+  between 60 and 80. The sampling plan gives the rule (aim for 80, at least 60), and the
+  decision log records it (§8), with the two-team rule (§12) and the open issues the
+  protocol has since settled (§11) (2026-12-14).
+- The Stage 2 code follows the sample rule of the Stage 1 protocol as agreed on 13
+  December: teams aim for 80 participants in the acceptability task, a team with more
+  keeps the first 80 to complete it, and a variety is analysed if it has at least 60
+  participants and 20 raters when data collection closes. `cap_sample()` takes a minimum
+  and a maximum, `samples` in `config/analysis_config.yaml` gives both for each task, and
+  `samples.csv` reports each team (2026-12-14).
+- Where two teams test one variety, as the protocol allows, their data are now combined
+  and analysed with one model, in place of being treated as two varieties and averaged.
+  The teams' files share the Variety and carry a `Team` column; `with_team()` and
+  `combine_teams()` keep their participant codes distinct, the verbs both teams use are
+  counted once, and their affectedness scores are the means over both teams' raters. The
+  maximum applies to each team and the minimum to the variety. The dry run now includes a
+  two-team variety, a team above the maximum and one between the bounds (2026-12-14).
 - The Stage 2 code tests H1 and H2 with the one-sided Bayes factor against a zero mean:
   `run_meta_test()` reads it off bayesmeta's marginal posterior by the Savage–Dickey ratio
   (`bf_onesided_null()`), the robustness check from a normal approximation to its
@@ -163,6 +200,11 @@ repeat it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1
 
 ### Removed
 
+- The outcome-neutral check on the spread of the verbs' affectedness scores
+  (`outcome_neutral_check()` and `outcome_neutral: min_affectedness_sd`), which the PI
+  declined on 19 October and the Stage 1 protocol does not include. No variety is left
+  out for its spread; step 2 now writes `affectedness_summary.csv`, a description of it
+  for the report, and steps 3 and 5 analyse every variety that step 1 keeps (2026-12-14).
 - The family check, `stage2/06_robustness_families.R` and `fit_family_meta()` in
   `R/14_stage2.R`, which the PI dropped on 19 October and the Stage 1 protocol no longer
   describes. The language table keeps each language's Glottolog family, and the Stage 2
@@ -170,6 +212,10 @@ repeat it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1
 
 ### Fixed
 
+- `participant_exclusions()` compared the count of attention trials with itself, so a
+  participant who was missing attention trials but answered the rest correctly was not
+  marked incomplete. The expected count now keeps its own name, and a test covers it
+  (2026-12-14).
 - `scripts/extract_cross_language_effects.R` no longer defaults `--osf` to a folder of
   the private repository. The archive of Ambridge, Arnon and Bekman (2023) must now be
   given with `--osf` or `CLAPS_OSF_DIR`, and the script stops with a message when it is
