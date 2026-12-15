@@ -4,8 +4,8 @@
 # Stage 2, step 2 of 5: the affectedness predictor.
 #
 # For each variety, takes the mean affectedness rating of each verb over the
-# analysed raters and both AGENT versions (pooling the raters of a variety's two
-# teams, where it has two), and centres the means and divides them by two of their
+# analysed raters and both AGENT versions (pooling the raters of a variety's
+# teams, where it has several), and centres the means and divides them by two of their
 # SDs (Gelman, 2008). It also tabulates the spread of the verbs' mean ratings, for
 # the report; no variety is left out on the strength of it.
 #

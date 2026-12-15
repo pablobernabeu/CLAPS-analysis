@@ -8,7 +8,7 @@
 # What the Stage 1 report fixes, and where it is implemented here
 #   Exclusions (Exclusion criteria)           participant_exclusions()
 #   Samples of 60 to 80 and 20 (Sampling)      cap_sample()
-#   Two teams of one variety (Analysis plan)   with_team(), combine_teams()
+#   Several teams of one variety (Analysis plan)  with_team(), combine_teams()
 #   Affectedness predictor (Pre-processing)    verb_affectedness(), scale_verb_affectedness()
 #   Individual-language models and ladder      fit_variety_model(), via R/09_model_ladder.R
 #   Per-SD interaction estimates               extract_interactions()
@@ -138,7 +138,7 @@ STAGE2_COLUMNS <- list(
 
 #' Give every row its team.
 #'
-#' Up to two teams may test one variety, and their data are then combined and analysed
+#' Several teams may test one variety, and their data are then combined and analysed
 #' with a single individual-language model (Stage 1 report, Analysis plan). Each such
 #' team's files carry the variety's name in Variety and the team's own label in Team. A
 #' variety tested by one team needs no Team column, and its rows take the variety's name
@@ -156,16 +156,16 @@ with_team <- function(df) {
 
 #' Participant codes that stay distinct when a variety's teams are combined.
 #'
-#' Each team codes its own participants, so two teams of one variety may both have a
+#' Each team codes its own participants, so the teams of one variety may each have a
 #' P001. In a variety tested by more than one team, every code is therefore prefixed
 #' with its team's label; a variety tested by one team keeps its codes.
 #'
 #' @param df Output of with_team().
-#' @return `df` with Participant as character, recoded where the variety has two teams.
+#' @return `df` with Participant as character, recoded where the variety has several teams.
 combine_teams <- function(df) {
   n_teams <- tapply(df$Team, df$Variety, function(x) length(unique(x)))
-  two <- df$Variety %in% names(n_teams)[n_teams > 1]
-  df$Participant <- ifelse(two, paste(df$Team, df$Participant, sep = " / "),
+  several <- df$Variety %in% names(n_teams)[n_teams > 1]
+  df$Participant <- ifelse(several, paste(df$Team, df$Participant, sep = " / "),
                            as.character(df$Participant))
   df
 }
@@ -185,11 +185,6 @@ validate_task_data <- function(df, task = c("acceptability", "ratings")) {
   miss <- setdiff(need, names(df))
   if (length(miss)) stop("[stage2:", task, "] missing columns: ", paste(miss, collapse = ", "))
   df <- with_team(df)
-  n_teams <- tapply(df$Team, df$Variety, function(x) length(unique(x)))
-  if (any(n_teams > 2)) {
-    stop("[stage2:", task, "] more than two teams for ", paste(names(n_teams)[n_teams > 2], collapse = ", "),
-         "; the Stage 1 report allows up to two teams per variety")
-  }
   bad <- function(what, rows) {
     stop("[stage2:", task, "] ", what, " in ", sum(rows), " row(s), e.g. row ", which(rows)[1])
   }
@@ -253,7 +248,7 @@ participant_exclusions <- function(df, task = c("acceptability", "ratings"), n_a
   # expected count is kept under another name.
   n_attention_expected <- n_attention
   versions <- if (task == "acceptability") "S_Type" else "Agent"
-  # The design count: each verb in every version the team uses. Two teams of one
+  # The design count: each verb in every version the team uses. The teams of one
   # variety may use different verbs, so it is counted per team.
   expected <- df |>
     dplyr::filter(Trial_Type == "test") |>
@@ -294,11 +289,11 @@ participant_exclusions <- function(df, task = c("acceptability", "ratings"), n_a
 #' @param n_min Registered minimum per variety (60 participants, or 20 raters).
 #' @param n_max Registered maximum per team (80 participants, or 20 raters).
 #' @param order Optional data frame with Variety, Participant and Session_Order, and
-#'   Team where a variety has two teams.
+#'   Team where a variety has several teams.
 #' @return `excl` with a logical `analysed` column, TRUE only in varieties that reached
 #'   `n_min`, and an attribute "complete" naming those varieties.
 cap_sample <- function(excl, n_min, n_max = n_min, order = NULL) {
-  # The minimum is per variety and the maximum per team, so two teams together may
+  # The minimum is per variety and the maximum per team, so its teams together may
   # need more than one team's maximum.
   stopifnot(n_min >= 1, n_max >= 1)
   excl <- with_team(excl)
@@ -332,8 +327,8 @@ cap_sample <- function(excl, n_min, n_max = n_min, order = NULL) {
 
 #' Mean affectedness rating of each verb, per variety.
 #'
-#' @param ratings Test trials of the ratings task from the analysed raters. Where two
-#'   teams test one variety, their raters are pooled, so a verb that both teams use has
+#' @param ratings Test trials of the ratings task from the analysed raters. Where several
+#'   teams test one variety, their raters are pooled, so a verb that several teams use has
 #'   one score.
 #' @return One row per variety and verb: Semantics (the mean over raters and both
 #'   AGENT versions) and n_ratings.
@@ -373,8 +368,8 @@ scale_verb_affectedness <- function(verb_means) {
 
 #' Assemble one variety's analysis data.
 #'
-#' Where two teams test the variety, their participants enter one model, with the codes
-#' that combine_teams() made distinct, and the verbs both teams use are one level of
+#' Where several teams test the variety, their participants enter one model, with the codes
+#' that combine_teams() made distinct, and the verbs the teams share are one level of
 #' Verb.
 #'
 #' @param acc Test trials of the acceptability task for the analysed participants.

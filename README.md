@@ -8,9 +8,10 @@ participants and affectedness ratings from 20 more. This repository holds the an
 Stage 1 Registered Report, the design analysis behind its sampling plan, and the report of
 that design analysis.
 
-> **Data.** No participant data are included here. The design analysis rests on simulated data,
-> and the summaries it reads are under `outputs/`. Scripts that process the pilot data are
-> included for transparency but cannot be run without them.
+> **Data.** No participant data are included here. The English, Norwegian and Turkish pilot data
+> are on Zenodo, at https://doi.org/10.5281/zenodo.23440787. The design analysis rests on
+> simulated data, and the summaries it reads are under `outputs/`. Scripts that process the pilot
+> data are included for transparency but cannot be run without them.
 
 ## The hypotheses
 

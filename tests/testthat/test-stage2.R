@@ -48,16 +48,17 @@ test_that("validate_task_data stops on malformed input", {
   expect_error(validate_task_data(bad, "acceptability"), "duplicated")
 })
 
-test_that("two teams of one variety may reuse participant codes, but not three teams", {
+test_that("the teams of one variety may reuse participant codes", {
   two <- rbind(transform(make_participant("p1"), Team = "T1"),
                transform(make_participant("p1"), Team = "T2"))
   expect_silent(v <- validate_task_data(two, "acceptability"))
   expect_setequal(unique(v$Team), c("T1", "T2"))
   # Without a Team column, a team is its variety.
   expect_equal(unique(validate_task_data(make_participant("p1"), "acceptability")$Team), "X")
-  expect_error(validate_task_data(rbind(two, transform(make_participant("p1"), Team = "T3")),
-                                  "acceptability"), "up to two teams")
-  # Combined, the two teams' codes are prefixed and stay distinct; a one-team variety
+  # A variety may have any number of teams.
+  three <- validate_task_data(rbind(two, transform(make_participant("p1"), Team = "T3")), "acceptability")
+  expect_setequal(unique(combine_teams(three)$Participant), c("T1 / p1", "T2 / p1", "T3 / p1"))
+  # Combined, the teams' codes are prefixed and stay distinct; a one-team variety
   # keeps its codes.
   one <- with_team(make_participant("p1", variety = "Y"))
   comb <- combine_teams(rbind(v, one))

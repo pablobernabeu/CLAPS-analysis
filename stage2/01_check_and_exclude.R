@@ -9,7 +9,7 @@
 # samples: at most 80 participants and 20 raters per team (the first to complete the
 # task), and at least 60 participants and 20 raters per variety, the teams of a variety
 # together. A variety below either minimum, or with a team outside the registered
-# range of verbs, goes no further. Where two teams test one variety, their data are
+# range of verbs, goes no further. Where several teams test one variety, their data are
 # combined, with participant codes made distinct by prefixing each team's label.
 #
 # Writes, under the processed and results directories of config/analysis_config.yaml:
@@ -57,7 +57,7 @@ if (length(unknown)) {
 }
 
 # The order in which participants completed the task, needed only if a team has more
-# included participants than the registered maximum. Where a variety has two teams, it
+# included participants than the registered maximum. Where a variety has several teams, it
 # also needs a Team column.
 order_file <- file.path(P$raw, "sessions.csv")
 sessions <- if (file.exists(order_file)) {

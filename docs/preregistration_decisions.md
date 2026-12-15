@@ -266,6 +266,8 @@ The corrected estimate of $\tau$ from `scripts/refit_glossa_pooled_tau.R` return
 
 **Update (2026-12-14).** Up to two teams may test one variety. As the Stage 1 protocol states, their acceptability judgments and affectedness ratings are combined and analysed with a single individual-language model, so that the second team's participants add precision while the verbs both teams use are counted once; entering them separately would treat correlated estimates as independent languages. The Stage 2 code does this (`with_team()` and `combine_teams()` in `R/14_stage2.R`), applying the maximum of 80 participants to each team and the minimum of 60 to the variety.
 
+**Update (2026-12-15).** The limit of two teams per variety is lifted, as three teams have signed up for Turkish. All the teams of a variety enter one model, which gives one estimate, and each language still enters the meta-analysis once. A language's weight there is $1/(SE^2 + \tau^2)$, and the variation between languages, $\tau$, is much the larger part. At the estimated $\tau$ for H1, three teams of 80 would give a language about 1% more weight than one team of 80, and about 5% more at the smaller $\tau$ of the three pilots. Languages are therefore not given equal weights by rule.
+
 ---
 
 ## References

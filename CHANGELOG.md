@@ -127,6 +127,8 @@ repeat it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1
   participants and 20 raters when data collection closes. `cap_sample()` takes a minimum
   and a maximum, `samples` in `config/analysis_config.yaml` gives both for each task, and
   `samples.csv` reports each team (2026-12-14).
+- The Stage 2 code accepts any number of teams for one variety, where it stopped at three.
+  Their data still enter one model, so the variety still has one estimate (2026-12-15).
 - Where two teams test one variety, as the protocol allows, their data are now combined
   and analysed with one model, in place of being treated as two varieties and averaged.
   The teams' files share the Variety and carry a `Team` column; `with_team()` and

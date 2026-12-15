@@ -8,7 +8,7 @@ with the priors in `R/03_define_priors.R` (primary regime). The functions they c
 
 | Order | Script | What it does | Stage 1 report |
 |---|---|---|---|
-| 1 | `01_check_and_exclude.R` | Checks the teams' data, applies the three exclusion criteria to both tasks, keeps at most 80 participants and 20 raters per team and analyses a variety with at least 60 and 20, combining a variety's two teams | Exclusion criteria; Sampling plan; Analysis plan |
+| 1 | `01_check_and_exclude.R` | Checks the teams' data, applies the three exclusion criteria to both tasks, keeps at most 80 participants and 20 raters per team and analyses a variety with at least 60 and 20, combining a variety's teams | Exclusion criteria; Sampling plan; Analysis plan |
 | 2 | `02_affectedness.R` | Takes each verb's mean affectedness rating, centres the means and divides them by two SDs | Pre-processing |
 | 3 | `03_fit_language_models.R` | Fits each variety's model by the ladder, from the maximal model down, and extracts both interactions per SD of affectedness | Individual-language models |
 | 4 | `04_meta_analysis.R` | Averages each language's varieties and tests H1 and H2 by the Bayesian random-effects meta-analysis and its one-sided Bayes factors against a zero mean | Meta-analytic synthesis |
@@ -45,11 +45,11 @@ Rscript stage2/04_meta_analysis.R        # after every step-3 task has finished
   left out of the meta-analysis and listed in `results/left_out.csv`. A level killed by the
   wall time is resumed at the next level with `--start-level` (or `START_LEVEL=` in the
   `hpc/` scripts).
-- **Teams.** Up to two teams may test one variety. Their acceptability judgments and
+- **Teams.** Several teams may test one variety. Their acceptability judgments and
   affectedness ratings are combined and analysed with a single model: each team's
   participant codes are prefixed with its label, so that they stay distinct, a verb that
-  both teams use is one level of Verb, and its affectedness score is the mean over both
-  teams' raters.
+  several teams use is one level of Verb, and its affectedness score is the mean over all
+  their raters.
 - **Varieties.** Varieties of one language, as defined by Glottolog in
   `config/stage2_languages.csv`, are analysed separately and averaged into one estimate,
   with the mean of their posterior SDs as its standard error. Each language counts once.
@@ -77,7 +77,7 @@ and one with `ratings` in its name, one row per trial, attention checks included
 | Column | Acceptability task | Ratings task |
 |---|---|---|
 | `Variety` | Variety, as in `config/stage2_languages.csv` | Same |
-| `Team` | Only where two teams test the variety: the team's own label | Same |
+| `Team` | Only where several teams test the variety: the team's own label | Same |
 | `Participant` | Participant code within the variety | Rater code within the variety |
 | `Trial` | Trial number | Same |
 | `Trial_Type` | `test` or `attention` | Same |
@@ -88,7 +88,7 @@ and one with `ratings` in its name, one row per trial, attention checks included
 | `Response` | Rating, 1 to 7; empty if not given | Same |
 
 An optional `sessions.csv` in the same directory, with `Variety`, `Participant` and
-`Session_Order` (and `Team` where a variety has two teams), gives the order in which
+`Session_Order` (and `Team` where a variety has several teams), gives the order in which
 participants completed the task. The formr
 exports are converted to this format before step 1; the participant codes must carry no
 Prolific or formr identifiers.
